@@ -435,6 +435,21 @@
             </label>
           </div>
         </div>
+
+        <!-- Free Offline Backup & Restore (Never Lose Data on Update/Uninstall!) -->
+        <div class="card">
+          <div class="card-title">
+            <span>☁️ ডাটা ব্যাকআপ ও রিস্টোর (ফ্রি)</span>
+          </div>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
+            অ্যাপ আপডেট বা আনইনস্টল করার আগে ব্যাকআপ কোড কপি করে বা ফাইল সেভ করে রাখুন। পরে নতুন অ্যাপে রিস্টোর করলেই সব নামাজ, আমল ও তসবিহ ফিরে আসবে!
+          </p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+            <button id="exportBackupBtn" class="primary-btn" type="button" style="font-size:12.5px;">📤 ব্যাকআপ কপি</button>
+            <button id="importBackupBtn" class="primary-btn gold" type="button" style="font-size:12.5px;">📥 রিস্টোর করুন</button>
+          </div>
+          <textarea id="backupCodeBox" rows="3" class="text-input" style="width:100%; font-size:11px; display:none;" placeholder="এখানে আপনার ব্যাকআপ কোড পেস্ট করে আবার 'রিস্টোর করুন' চাপুন..."></textarea>
+        </div>
       </section>
     </main>
 
@@ -452,5 +467,6 @@
   <script src="namaz-data.js"></script>
   <script src="asmaul-husna.js"></script>
   <script src="app.js"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6330e559a747cd6',t:'MTc5NjEzODIxNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6330e559a747cd6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

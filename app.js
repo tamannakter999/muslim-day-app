@@ -683,38 +683,66 @@
     let autoPlayAsma = false;
     let autoPlayTimer = null;
 
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
     async function speakAsmaName(idx, onDone) {
       const item = window.ASMAUL_HUSNA?.names[idx];
-      if (!item) { if (onDone) setTimeout(onDone, 1800); return; }
+      if (!item) { if (onDone) setTimeout(onDone, 2400); return; }
 
-      // 1. Prefer Native Android TextToSpeech plugin (works reliably inside Capacitor APK!)
+      // 1. Native Android TextToSpeech (separate try/catch for Arabic & Bangla + slow clear pace!)
       const TTS = window.Capacitor?.Plugins?.TextToSpeech;
       if (TTS) {
+        let spokeAny = false;
+        try { await TTS.stop(); } catch (_) {}
+
+        // Try Arabic first (slow & clear)
         try {
-          await TTS.stop().catch(() => {});
-          await TTS.speak({ text: item[1], lang: 'ar-SA', rate: 0.85, pitch: 1.0, volume: 1.0 });
-          await TTS.speak({ text: `অর্থ: ${item[2]}`, lang: 'bn-BD', rate: 0.92, pitch: 1.0, volume: 1.0 });
-          if (onDone) setTimeout(onDone, 550);
-          return;
-        } catch (_) {}
+          await TTS.speak({ text: item[1], lang: 'ar-SA', rate: 0.72, pitch: 1.0, volume: 1.0 });
+          spokeAny = true;
+          await sleep(900);
+        } catch (_) {
+          // If ar-SA not installed on phone, try Bangla pronunciation of the name
+          try {
+            await TTS.speak({ text: item[0], lang: 'bn-BD', rate: 0.78, pitch: 1.0, volume: 1.0 });
+            spokeAny = true;
+            await sleep(700);
+          } catch (_) {}
+        }
+
+        // Speak Bangla meaning slowly & clearly
+        try {
+          await TTS.speak({ text: `অর্থ: ${item[2]}`, lang: 'bn-BD', rate: 0.82, pitch: 1.0, volume: 1.0 });
+          spokeAny = true;
+        } catch (_) {
+          try {
+            await TTS.speak({ text: `অর্থ: ${item[2]}`, lang: 'bn-IN', rate: 0.82, pitch: 1.0, volume: 1.0 });
+            spokeAny = true;
+          } catch (_) {}
+        }
+
+        if (!spokeAny) {
+          showToast('🔊 ভয়েস সেটিংস চেক করুন', 'ফোনের Settings → Text-to-Speech থেকে Google Speech চালু করুন।');
+        }
+        if (onDone) autoPlayTimer = setTimeout(onDone, 1600);
+        return;
       }
 
-      // 2. Fallback to Browser SpeechSynthesis
+      // 2. Browser SpeechSynthesis Fallback (slow & clear)
       if ('speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
           const uAr = new SpeechSynthesisUtterance(item[1]);
-          uAr.lang = 'ar-SA'; uAr.rate = 0.85;
+          uAr.lang = 'ar-SA'; uAr.rate = 0.72;
           const uBn = new SpeechSynthesisUtterance(`অর্থ: ${item[2]}`);
-          uBn.lang = 'bn-BD'; uBn.rate = 0.92;
-          if (onDone) uBn.onend = () => setTimeout(onDone, 650);
-          uAr.onend = () => window.speechSynthesis.speak(uBn);
+          uBn.lang = 'bn-BD'; uBn.rate = 0.82;
+          if (onDone) uBn.onend = () => { autoPlayTimer = setTimeout(onDone, 1600); };
+          uAr.onend = () => setTimeout(() => window.speechSynthesis.speak(uBn), 700);
           uAr.onerror = () => window.speechSynthesis.speak(uBn);
           window.speechSynthesis.speak(uAr);
           return;
         } catch (_) {}
       }
-      if (onDone) setTimeout(onDone, 2000);
+      if (onDone) autoPlayTimer = setTimeout(onDone, 2600);
     }
 
     function selectAsma(idx, speak = false) {
@@ -1184,6 +1212,42 @@
     });
     document.getElementById('darkModeToggle').addEventListener('change', e => {
       state.darkMode = e.target.checked; document.body.classList.toggle('dark', state.darkMode); saveState();
+    });
+
+    // Free Backup & Restore (Copy/Paste JSON Code — 100% Offline, Never Lose Data!)
+    document.getElementById('exportBackupBtn').addEventListener('click', () => {
+      const dataStr = JSON.stringify(state);
+      const box = document.getElementById('backupCodeBox');
+      box.style.display = 'block';
+      box.value = dataStr;
+      box.select();
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(dataStr).catch(() => {});
+      }
+      showToast('📤 ব্যাকআপ কপি হয়েছে ✅', 'কোডটি নোটপ্যাড বা WhatsApp-এ সেভ করে রাখুন।');
+    });
+
+    document.getElementById('importBackupBtn').addEventListener('click', () => {
+      const box = document.getElementById('backupCodeBox');
+      if (box.style.display === 'none') {
+        box.style.display = 'block';
+        box.value = '';
+        box.focus();
+        showToast('📥 ব্যাকআপ কোড দিন', 'বক্সে আপনার ব্যাকআপ কোড পেস্ট করে আবার রিস্টোর চাপুন।');
+        return;
+      }
+      const raw = box.value.trim();
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed !== 'object' || !parsed) throw new Error();
+        Object.assign(state, parsed);
+        localStorage.setItem('muslim_day_v4', JSON.stringify(state));
+        showToast('✅ রিস্টোর সফল হয়েছে!', 'আপনার সব নামাজ, আমল ও তসবিহ ফিরে এসেছে।');
+        setTimeout(() => location.reload(), 900);
+      } catch (_) {
+        showToast('❌ ভুল ব্যাকআপ কোড', 'সঠিক ব্যাকআপ কোড পেস্ট করে আবার চেষ্টা করুন।');
+      }
     });
 
     renderDivisionDistricts();
