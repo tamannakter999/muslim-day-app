@@ -64,6 +64,9 @@ jobs:
             perms.forEach(perm => {
               if (!xml.includes(perm)) inject += `    <uses-permission android:name="${perm}" />\n`;
             });
+            if (!xml.includes("android.intent.action.TTS_SERVICE")) {
+              inject += `    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n`;
+            }
             xml = xml.replace("<application", inject + "    <application");
             fs.writeFileSync(p, xml);
           '
