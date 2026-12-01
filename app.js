@@ -252,10 +252,13 @@
     return new Intl.DateTimeFormat('bn-BD', { day: 'numeric', month: 'long' }).format(d);
   }
 
-  // ==================== PRAYER TIMES & DAILY TRACKER ====================
+  // ==================== PRAYER TIMES & CURRENT WAQT ENGINE ====================
   let currentTimes = null;
+  let lastCalcDateStr = '';
+
   function updatePrayerTimes() {
     const now = new Date();
+    lastCalcDateStr = now.toDateString();
     const loc = getActiveCoords();
     const tz = -now.getTimezoneOffset() / 60;
 
@@ -322,44 +325,86 @@
 
     const nf = currentTimes.nafal;
     document.getElementById('nafalTimesList').innerHTML = `
-      <div class="prayer-item"><div class="prayer-left"><span>🌤️</span><div class="prayer-name">ইশরাক</div></div><div class="prayer-time">${formatTimeShort(nf.ishraqStart, state.lang)} – ${formatTimeShort(nf.ishraqEnd, state.lang)}</div></div>
-      <div class="prayer-item"><div class="prayer-left"><span>☀️</span><div class="prayer-name">চাশত (দুহা)</div></div><div class="prayer-time">${formatTimeShort(nf.chashtStart, state.lang)} – ${formatTimeShort(nf.chashtEnd, state.lang)}</div></div>
+      <div class="prayer-item"><div class="prayer-left"><span>☀️</span><div class="prayer-name">দুহা (ইশরাক ও চাশত)</div></div><div class="prayer-time">${formatTimeShort(nf.duhaStart, state.lang)} – ${formatTimeShort(nf.duhaEnd, state.lang)}</div></div>
+      <div class="prayer-item"><div class="prayer-left"><span>🕌</span><div class="prayer-name">যাওয়াল শুরু</div></div><div class="prayer-time">${formatTimeShort(nf.zawal, state.lang)}</div></div>
+      <div class="prayer-item"><div class="prayer-left"><span>🌇</span><div class="prayer-name">আওয়াবিন</div></div><div class="prayer-time">মাগরিবের পর – ${formatTimeShort(nf.awwabinEnd, state.lang)}</div></div>
+      <div class="prayer-item">
+        <div class="prayer-left"><span>🌙</span><div><div class="prayer-name">তাহাজ্জুদ</div><div class="prayer-sub">রাতের শেষ ১/৩ শুরু: ${formatTimeShort(nf.lastThirdStart, state.lang)}</div></div></div>
+        <div class="prayer-time">এশার পর – ${formatTimeShort(nf.tahajjudEnd, state.lang)}</div>
+      </div>
     `;
 
     const fb = currentTimes.forbidden;
     document.getElementById('forbiddenList').innerHTML = `
-      <div class="prayer-item forbidden-row"><div class="prayer-name">সূর্যোদয়ের সময়</div><div class="prayer-time">${formatTimeShort(fb.sunriseStart, state.lang)} – ${formatTimeShort(fb.sunriseEnd, state.lang)}</div></div>
-      <div class="prayer-item forbidden-row"><div class="prayer-name">দ্বিপ্রহর (যাওয়াল)</div><div class="prayer-time">${formatTimeShort(fb.zawalStart, state.lang)} – ${formatTimeShort(fb.zawalEnd, state.lang)}</div></div>
-      <div class="prayer-item forbidden-row"><div class="prayer-name">সূর্যাস্তের সময়</div><div class="prayer-time">${formatTimeShort(fb.sunsetStart, state.lang)} – ${formatTimeShort(fb.sunsetEnd, state.lang)}</div></div>
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center;">
+        <div style="background:var(--danger-soft); padding:9px 4px; border-radius:11px;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:3px;">সকাল</div>
+          <div style="font-size:12px; font-weight:700; color:var(--danger);">${formatTimeShort(fb.sunriseStart, state.lang).replace(/ [AP]M/,'')} – ${formatTimeShort(fb.sunriseEnd, state.lang).replace(/ [AP]M/,'')}</div>
+        </div>
+        <div style="background:var(--danger-soft); padding:9px 4px; border-radius:11px;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:3px;">দুপুর</div>
+          <div style="font-size:12px; font-weight:700; color:var(--danger);">${formatTimeShort(fb.zawalStart, state.lang).replace(/ [AP]M/,'')} – ${formatTimeShort(fb.zawalEnd, state.lang).replace(/ [AP]M/,'')}</div>
+        </div>
+        <div style="background:var(--danger-soft); padding:9px 4px; border-radius:11px;">
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:3px;">সন্ধ্যা</div>
+          <div style="font-size:12px; font-weight:700; color:var(--danger);">${formatTimeShort(fb.sunsetStart, state.lang).replace(/ [AP]M/,'')} – ${formatTimeShort(fb.sunsetEnd, state.lang).replace(/ [AP]M/,'')}</div>
+        </div>
+      </div>
     `;
 
     updateCountdown();
   }
 
   function updateCountdown() {
-    if (!currentTimes) return;
     const now = new Date();
-    const waqts = [
-      { name: 'ফজর', time: currentTimes.fajr },
-      { name: 'যোহর', time: currentTimes.dhuhr },
-      { name: 'আসর', time: currentTimes.asr },
-      { name: 'মাগরিব', time: currentTimes.maghrib },
-      { name: 'এশা', time: currentTimes.isha }
-    ];
-    let next = waqts.find(w => w.time > now);
-    if (!next) {
+    // Auto-refresh at midnight or when app wakes up on a new day!
+    if (!currentTimes || now.toDateString() !== lastCalcDateStr) {
+      updatePrayerTimes();
+      return;
+    }
+
+    const t = currentTimes;
+    const fb = t.forbidden;
+    let label = 'চলমান ওয়াক্ত';
+    let currentName = 'এশা';
+    let endTime = new Date(t.fajr.getTime() + 24 * 3600000);
+
+    // 1. Check Forbidden Times first!
+    if (now >= fb.sunriseStart && now < fb.sunriseEnd) {
+      label = '⛔ সালাতের নিষিদ্ধ সময়'; currentName = 'সূর্যোদয়'; endTime = fb.sunriseEnd;
+    } else if (now >= fb.zawalStart && now < fb.zawalEnd) {
+      label = '⛔ সালাতের নিষিদ্ধ সময়'; currentName = 'দ্বিপ্রহর (যাওয়াল)'; endTime = fb.zawalEnd;
+    } else if (now >= fb.sunsetStart && now < fb.sunsetEnd) {
+      label = '⛔ সালাতের নিষিদ্ধ সময়'; currentName = 'সূর্যাস্ত'; endTime = fb.sunsetEnd;
+    } else if (now >= t.fajr && now < t.sunrise) {
+      currentName = 'ফজর'; endTime = t.sunrise;
+    } else if (now >= fb.sunriseEnd && now < fb.zawalStart) {
+      label = '☀️ নফল ওয়াক্ত'; currentName = 'ইশরাক / চাশত (দুহা)'; endTime = fb.zawalStart;
+    } else if (now >= t.dhuhr && now < t.asr) {
+      currentName = 'যোহর'; endTime = t.asr;
+    } else if (now >= t.asr && now < fb.sunsetStart) {
+      currentName = 'আসর'; endTime = t.sunset;
+    } else if (now >= t.maghrib && now < t.isha) {
+      currentName = 'মাগরিব'; endTime = t.isha;
+    } else if (now >= t.isha) {
+      currentName = 'এশা';
       const tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       const loc = getActiveCoords();
-      const tomT = calculatePrayerTimes(tom, loc.lat, loc.lng, state.madhab, -now.getTimezoneOffset() / 60);
-      next = { name: 'ফজর', time: tomT.fajr };
+      endTime = calculatePrayerTimes(tom, loc.lat, loc.lng, state.madhab, -now.getTimezoneOffset() / 60).fajr;
+    } else {
+      // After midnight, before Fajr -> Esha / Tahajjud
+      label = '🌙 শেষ রাত / তাহাজ্জুদ'; currentName = 'এশা ও তাহাজ্জুদ'; endTime = t.fajr;
     }
-    const diff = Math.max(0, next.time - now);
+
+    const diff = Math.max(0, endTime - now);
     const h = String(Math.floor(diff / 3600000)).padStart(2, '0');
     const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
     const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
-    document.getElementById('nextWaqtName').textContent = next.name;
+
+    document.getElementById('nextWaqtLabel').textContent = label;
+    document.getElementById('nextWaqtName').textContent = currentName;
     document.getElementById('nextWaqtCountdown').textContent = fmtNum(`${h}:${m}:${s}`);
-    document.getElementById('nextWaqtAt').textContent = formatTimeShort(next.time, state.lang);
+    document.getElementById('nextWaqtAt').textContent = `শেষ: ${formatTimeShort(endTime, state.lang)}`;
   }
 
   // ==================== CHRONOLOGICAL AMOL TRACKER & REPORTS ====================
@@ -632,8 +677,33 @@
       btn.addEventListener('click', () => btn.parentElement.classList.toggle('open'));
     });
 
-    // Lazy-render 99 Names of Allah on click (keeps app startup instant!)
+    // Lazy-render Interactive 99 Names of Allah (Spotlight Card + Voice + List)
     let asmaulRendered = false;
+    let currentAsmaIdx = 0;
+
+    function speakAsmaName(idx) {
+      const item = window.ASMAUL_HUSNA?.names[idx];
+      if (!item || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(`${item[0]}। অর্থ: ${item[2]}`);
+        u.lang = 'bn-BD';
+        u.rate = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    function selectAsma(idx, speak = false) {
+      const names = window.ASMAUL_HUSNA.names;
+      currentAsmaIdx = (idx + names.length) % names.length;
+      const item = names[currentAsmaIdx];
+      document.getElementById('asmaSpotNum').textContent = `${fmtNum(currentAsmaIdx + 1)} / ৯৯`;
+      document.getElementById('asmaSpotArabic').textContent = item[1];
+      document.getElementById('asmaSpotBn').textContent = item[0];
+      document.getElementById('asmaSpotMeaning').textContent = `অর্থ: ${item[2]}`;
+      if (speak) speakAsmaName(currentAsmaIdx);
+    }
+
     document.getElementById('toggleAsmaulBtn').addEventListener('click', () => {
       const box = document.getElementById('asmaulContainer');
       const isHidden = box.style.display === 'none';
@@ -641,8 +711,30 @@
       if (isHidden && !asmaulRendered && window.ASMAUL_HUSNA) {
         asmaulRendered = true;
         document.getElementById('asmaulFazilat').textContent = window.ASMAUL_HUSNA.fazilat;
-        document.getElementById('asmaulList').innerHTML = window.ASMAUL_HUSNA.names.map((item, i) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-bottom:1px solid var(--border); gap:10px;">
+        const listEl = document.getElementById('asmaulList');
+        listEl.innerHTML = `
+          <div style="background:linear-gradient(145deg,var(--primary-dark),var(--primary)); color:#fff; border-radius:16px; padding:16px; text-align:center; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <button id="asmaPrevBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.16); color:#fff; border:none;">◀</button>
+              <span id="asmaSpotNum" style="font-size:12px; color:#fde6a6; font-weight:700;">১ / ৯৯</span>
+              <button id="asmaNextBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.16); color:#fff; border:none;">▶</button>
+            </div>
+            <div id="asmaSpotArabic" style="font-size:30px; font-weight:700; margin:4px 0;"></div>
+            <div id="asmaSpotBn" style="font-size:22px; font-weight:700; color:#fde6a6; margin-bottom:4px;"></div>
+            <div id="asmaSpotMeaning" style="font-size:13.5px; opacity:0.95; margin-bottom:10px;"></div>
+            <button id="asmaSpeakBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.2); color:#fff; border:none; padding:6px 14px;">🔊 শুনুন</button>
+          </div>
+          <div id="asmaulItemsWrap"></div>
+        `;
+        document.getElementById('asmaPrevBtn').addEventListener('click', () => selectAsma(currentAsmaIdx - 1, true));
+        document.getElementById('asmaNextBtn').addEventListener('click', () => selectAsma(currentAsmaIdx + 1, true));
+        document.getElementById('asmaSpeakBtn').addEventListener('click', () => speakAsmaName(currentAsmaIdx));
+
+        const itemsWrap = document.getElementById('asmaulItemsWrap');
+        window.ASMAUL_HUSNA.names.forEach((item, i) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-bottom:1px solid var(--border); gap:10px; cursor:pointer;';
+          row.innerHTML = `
             <div style="display:flex; align-items:center; gap:10px;">
               <span style="width:28px; height:28px; border-radius:50%; background:var(--primary-light); color:var(--primary); display:grid; place-items:center; font-size:12px; font-weight:700; flex-shrink:0;">${fmtNum(i + 1)}</span>
               <div>
@@ -651,8 +743,14 @@
               </div>
             </div>
             <div style="font-size:19px; font-weight:700; color:var(--primary); direction:rtl;">${item[1]}</div>
-          </div>
-        `).join('');
+          `;
+          row.addEventListener('click', () => {
+            selectAsma(i, true);
+            box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+          itemsWrap.appendChild(row);
+        });
+        selectAsma(0, false);
       }
     });
   }
@@ -994,6 +1092,9 @@
     scheduleReminders();
 
     setInterval(updateCountdown, 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) updatePrayerTimes();
+    });
   }
 
   init();

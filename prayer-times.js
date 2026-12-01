@@ -185,12 +185,22 @@ function calculatePrayerTimes(date, lat, lng, asrMethod = 'hanafi', tzOffsetHour
     sunsetEnd: sunset
   };
 
-  // Nafal Prayer Times (ইশরাক ও চাশত)
+  // Nafal Prayer Times (দুহা/ইশরাক, যাওয়াল, আওয়াবিন, তাহাজ্জুদ ও রাতের শেষ ১/৩)
+  const nextFajrMs = fajr.getTime() + 24 * 3600000;
+  const nightDurationMs = nextFajrMs - sunset.getTime();
+  const lastThirdStart = new Date(sunset.getTime() + (nightDurationMs * 2) / 3);
+
   const nafal = {
+    duhaStart: new Date(sunrise.getTime() + 15 * 60000),
+    duhaEnd: new Date(dhuhr.getTime() - 10 * 60000),
     ishraqStart: new Date(sunrise.getTime() + 15 * 60000),
     ishraqEnd: new Date(sunrise.getTime() + 45 * 60000),
-    chashtStart: new Date(sunrise.getTime() + 45 * 60000),
-    chashtEnd: new Date(dhuhr.getTime() - 15 * 60000)
+    zawal: dhuhr,
+    awwabinStart: maghrib,
+    awwabinEnd: isha,
+    tahajjudStart: isha,
+    tahajjudEnd: fajr,
+    lastThirdStart
   };
 
   return { sehri, fajr, sunrise, dhuhr, asr, sunset, maghrib, iftar, isha, forbidden, nafal };
