@@ -677,61 +677,164 @@
       btn.addEventListener('click', () => btn.parentElement.classList.toggle('open'));
     });
 
-    // Lazy-render Interactive 99 Names of Allah (Spotlight Card + Voice + List)
+    // Lazy-render Interactive Rotating 99-Names Wheel (Abu Tawha TV Style — Pure Lightweight SVG!)
     let asmaulRendered = false;
     let currentAsmaIdx = 0;
+    let autoPlayAsma = false;
+    let autoPlayTimer = null;
 
-    function speakAsmaName(idx) {
+    async function speakAsmaName(idx, onDone) {
       const item = window.ASMAUL_HUSNA?.names[idx];
-      if (!item || !('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(`${item[0]}। অর্থ: ${item[2]}`);
-        u.lang = 'bn-BD';
-        u.rate = 0.9;
-        window.speechSynthesis.speak(u);
-      } catch (_) {}
+      if (!item) { if (onDone) setTimeout(onDone, 1800); return; }
+
+      // 1. Prefer Native Android TextToSpeech plugin (works reliably inside Capacitor APK!)
+      const TTS = window.Capacitor?.Plugins?.TextToSpeech;
+      if (TTS) {
+        try {
+          await TTS.stop().catch(() => {});
+          await TTS.speak({ text: item[1], lang: 'ar-SA', rate: 0.85, pitch: 1.0, volume: 1.0 });
+          await TTS.speak({ text: `অর্থ: ${item[2]}`, lang: 'bn-BD', rate: 0.92, pitch: 1.0, volume: 1.0 });
+          if (onDone) setTimeout(onDone, 550);
+          return;
+        } catch (_) {}
+      }
+
+      // 2. Fallback to Browser SpeechSynthesis
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const uAr = new SpeechSynthesisUtterance(item[1]);
+          uAr.lang = 'ar-SA'; uAr.rate = 0.85;
+          const uBn = new SpeechSynthesisUtterance(`অর্থ: ${item[2]}`);
+          uBn.lang = 'bn-BD'; uBn.rate = 0.92;
+          if (onDone) uBn.onend = () => setTimeout(onDone, 650);
+          uAr.onend = () => window.speechSynthesis.speak(uBn);
+          uAr.onerror = () => window.speechSynthesis.speak(uBn);
+          window.speechSynthesis.speak(uAr);
+          return;
+        } catch (_) {}
+      }
+      if (onDone) setTimeout(onDone, 2000);
     }
 
     function selectAsma(idx, speak = false) {
       const names = window.ASMAUL_HUSNA.names;
       currentAsmaIdx = (idx + names.length) % names.length;
       const item = names[currentAsmaIdx];
+      const angle = -(currentAsmaIdx * (360 / 99));
+
+      const ring = document.getElementById('asmaWheelRing');
+      if (ring) ring.style.transform = `rotate(${angle}deg)`;
       document.getElementById('asmaSpotNum').textContent = `${fmtNum(currentAsmaIdx + 1)} / ৯৯`;
       document.getElementById('asmaSpotArabic').textContent = item[1];
       document.getElementById('asmaSpotBn').textContent = item[0];
-      document.getElementById('asmaSpotMeaning').textContent = `অর্থ: ${item[2]}`;
+      document.getElementById('asmaSpotMeaning').textContent = item[2];
+
+      // Update inner progress dots (16 dots representing 0..99 progress)
+      const activeDots = Math.max(1, Math.round(((currentAsmaIdx + 1) / 99) * 16));
+      document.querySelectorAll('.asma-dot').forEach((d, i) => {
+        d.setAttribute('fill', i < activeDots ? '#e6b84c' : 'rgba(255,255,255,0.16)');
+      });
+
       if (speak) speakAsmaName(currentAsmaIdx);
+    }
+
+    function stopAutoPlay() {
+      autoPlayAsma = false;
+      clearTimeout(autoPlayTimer);
+      window.Capacitor?.Plugins?.TextToSpeech?.stop().catch(() => {});
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const btn = document.getElementById('asmaAutoBtn');
+      if (btn) btn.textContent = '▶ অটো প্লে';
+    }
+
+    function runAutoPlayStep() {
+      if (!autoPlayAsma) return;
+      selectAsma(currentAsmaIdx, false);
+      speakAsmaName(currentAsmaIdx, () => {
+        if (!autoPlayAsma) return;
+        currentAsmaIdx = (currentAsmaIdx + 1) % 99;
+        runAutoPlayStep();
+      });
     }
 
     document.getElementById('toggleAsmaulBtn').addEventListener('click', () => {
       const box = document.getElementById('asmaulContainer');
       const isHidden = box.style.display === 'none';
       box.style.display = isHidden ? 'block' : 'none';
+      if (!isHidden) stopAutoPlay();
       if (isHidden && !asmaulRendered && window.ASMAUL_HUSNA) {
         asmaulRendered = true;
         document.getElementById('asmaulFazilat').textContent = window.ASMAUL_HUSNA.fazilat;
+
+        // Build 99 radial SVG labels + 16 inner dots
+        const names = window.ASMAUL_HUSNA.names;
+        const radialTexts = names.map((it, i) => {
+          const deg = (i * 360) / 99 - 90;
+          return `<text x="150" y="150" fill="rgba(253,230,166,0.72)" font-size="4.3" text-anchor="end" transform="rotate(${deg} 150 150) translate(140, 1.5)">${it[0]}</text>`;
+        }).join('');
+
+        const dots = Array.from({ length: 16 }, (_, i) => {
+          const rad = ((i * 360) / 16 - 90) * (Math.PI / 180);
+          const cx = 150 + 82 * Math.cos(rad);
+          const cy = 150 + 82 * Math.sin(rad);
+          return `<circle class="asma-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="rgba(255,255,255,0.16)" />`;
+        }).join('');
+
         const listEl = document.getElementById('asmaulList');
         listEl.innerHTML = `
-          <div style="background:linear-gradient(145deg,var(--primary-dark),var(--primary)); color:#fff; border-radius:16px; padding:16px; text-align:center; margin-bottom:12px;">
+          <div style="background:#061f19; color:#fff; border-radius:18px; padding:14px 12px 16px; text-align:center; margin-bottom:12px; border:1px solid rgba(230,184,76,0.25);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <button id="asmaPrevBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.16); color:#fff; border:none;">◀</button>
-              <span id="asmaSpotNum" style="font-size:12px; color:#fde6a6; font-weight:700;">১ / ৯৯</span>
-              <button id="asmaNextBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.16); color:#fff; border:none;">▶</button>
+              <span style="font-size:13px; font-weight:700; color:#fde6a6;">আল্লাহর ৯৯টি নাম</span>
+              <span id="asmaSpotNum" style="font-size:12px; color:#e6b84c; font-weight:700;">১ / ৯৯</span>
             </div>
-            <div id="asmaSpotArabic" style="font-size:30px; font-weight:700; margin:4px 0;"></div>
-            <div id="asmaSpotBn" style="font-size:22px; font-weight:700; color:#fde6a6; margin-bottom:4px;"></div>
-            <div id="asmaSpotMeaning" style="font-size:13.5px; opacity:0.95; margin-bottom:10px;"></div>
-            <button id="asmaSpeakBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.2); color:#fff; border:none; padding:6px 14px;">🔊 শুনুন</button>
+
+            <div id="asmaWheelBox" style="position:relative; width:280px; height:280px; margin:0 auto; cursor:pointer; touch-action:manipulation;" title="পরবর্তী নাম দেখতে ট্যাপ করুন">
+              <!-- Top Gold Pointer -->
+              <div style="position:absolute; top:-2px; left:50%; transform:translateX(-50%); color:#e6b84c; font-size:14px; z-index:2;">▼</div>
+              <svg viewBox="0 0 300 300" width="280" height="280" style="display:block;">
+                <circle cx="150" cy="150" r="144" fill="none" stroke="rgba(230,184,76,0.22)" stroke-width="1" />
+                <circle cx="150" cy="150" r="96" fill="none" stroke="rgba(230,184,76,0.18)" stroke-width="1" />
+                <g id="asmaWheelRing" style="transform-origin:150px 150px; transition:transform 0.45s cubic-bezier(0.22,1,0.36,1);">
+                  ${radialTexts}
+                </g>
+                ${dots}
+              </svg>
+              <!-- Center Spotlight Name -->
+              <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; padding:0 54px;">
+                <div id="asmaSpotArabic" style="font-size:24px; font-weight:700; color:#fff; margin-bottom:2px;"></div>
+                <div id="asmaSpotBn" style="font-size:20px; font-weight:700; color:#e6b84c; line-height:1.2;"></div>
+              </div>
+            </div>
+
+            <div style="font-size:11px; color:rgba(255,255,255,0.65); margin-top:2px;">অর্থ</div>
+            <div id="asmaSpotMeaning" style="font-size:18px; font-weight:700; color:#fff; margin:2px 0 12px;"></div>
+
+            <div style="display:flex; justify-content:center; gap:8px;">
+              <button id="asmaPrevBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.12); color:#fff; border:none;">◀</button>
+              <button id="asmaSpeakBtn" class="ctrl-btn" type="button" style="background:#0d6e5b; color:#fff; border:none; padding:7px 14px;">🔊 শুনুন</button>
+              <button id="asmaAutoBtn" class="ctrl-btn" type="button" style="background:rgba(230,184,76,0.22); color:#fde6a6; border:none; padding:7px 12px;">▶ অটো প্লে</button>
+              <button id="asmaNextBtn" class="ctrl-btn" type="button" style="background:rgba(255,255,255,0.12); color:#fff; border:none;">▶</button>
+            </div>
           </div>
           <div id="asmaulItemsWrap"></div>
         `;
-        document.getElementById('asmaPrevBtn').addEventListener('click', () => selectAsma(currentAsmaIdx - 1, true));
-        document.getElementById('asmaNextBtn').addEventListener('click', () => selectAsma(currentAsmaIdx + 1, true));
-        document.getElementById('asmaSpeakBtn').addEventListener('click', () => speakAsmaName(currentAsmaIdx));
+
+        document.getElementById('asmaWheelBox').addEventListener('click', () => { stopAutoPlay(); selectAsma(currentAsmaIdx + 1, true); });
+        document.getElementById('asmaPrevBtn').addEventListener('click', () => { stopAutoPlay(); selectAsma(currentAsmaIdx - 1, true); });
+        document.getElementById('asmaNextBtn').addEventListener('click', () => { stopAutoPlay(); selectAsma(currentAsmaIdx + 1, true); });
+        document.getElementById('asmaSpeakBtn').addEventListener('click', () => { stopAutoPlay(); speakAsmaName(currentAsmaIdx); });
+        document.getElementById('asmaAutoBtn').addEventListener('click', () => {
+          if (autoPlayAsma) stopAutoPlay();
+          else {
+            autoPlayAsma = true;
+            document.getElementById('asmaAutoBtn').textContent = '⏹ থামুন';
+            runAutoPlayStep();
+          }
+        });
 
         const itemsWrap = document.getElementById('asmaulItemsWrap');
-        window.ASMAUL_HUSNA.names.forEach((item, i) => {
+        names.forEach((item, i) => {
           const row = document.createElement('div');
           row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-bottom:1px solid var(--border); gap:10px; cursor:pointer;';
           row.innerHTML = `
@@ -745,6 +848,7 @@
             <div style="font-size:19px; font-weight:700; color:var(--primary); direction:rtl;">${item[1]}</div>
           `;
           row.addEventListener('click', () => {
+            stopAutoPlay();
             selectAsma(i, true);
             box.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
